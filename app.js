@@ -263,7 +263,7 @@ function abrirJogo(jogo) {
         <h1 class="game-detail-title">${jogo.nome}</h1>
         <p class="game-detail-desc">${jogo.descricao}</p>
         <div class="game-detail-actions">
-          <button class="btn-primary desktop-only" id="btn-baixar" onclick="baixarJogo('${jogo.pixeldrain}')">
+          <button class="btn-primary desktop-only" id="btn-baixar" onclick="baixarJogo('${jogo.pixeldrain}', '${jogo.nome.replace(/'/g, "\\'")}')">
             BAIXAR JOGO
           </button>
           <button class="btn-primary outline" id="btn-biblioteca" onclick="adicionarBiblioteca('${jogo.id}')">
@@ -397,10 +397,19 @@ function atualizarContadorBiblioteca() {
 }
 
 /* ═══════════════════════════════════════════
-   DOWNLOAD
+   DOWNLOAD — link direto via <a> nativo
+   O Pixeldrain bloqueia fetch() com 403 (CORS).
+   A solução é criar um <a href="...?download">
+   invisível — o navegador baixa nativamente,
+   igual a clicar num link, sem restrições CORS.
 ═══════════════════════════════════════════ */
 
-function baixarJogo(link) {
+function extrairIdPixeldrain(link) {
+  const match = link.match(/pixeldrain\.com\/[ul]\/([A-Za-z0-9]+)/);
+  return match ? match[1] : null;
+}
+
+function baixarJogo(link, nomeJogo) {
   if (isMobile) {
     mostrarToast('Downloads não disponíveis no mobile.', true);
     return;
@@ -409,8 +418,67 @@ function baixarJogo(link) {
     mostrarToast('Link de download não disponível para este jogo.', true);
     return;
   }
-  mostrarToast('Iniciando download...');
-  window.open(link, '_blank');
+
+  const fileId = extrairIdPixeldrain(link);
+
+  /* Monta a URL de download direto da API do Pixeldrain */
+  const downloadUrl = fileId
+    ? `https://pixeldrain.com/api/file/${fileId}?download`
+    : link;
+
+  /* Pixeldrain envia Content-Disposition: attachment no link ?download
+     window.open faz o navegador baixar direto sem abrir página nenhuma */
+  window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+
+  mostrarModalDownload(nomeJogo || 'Jogo');
+}
+
+/* Modal informativo (sem barra de progresso real,
+   pois o download é gerenciado pelo navegador) */
+function mostrarModalDownload(nome) {
+  const antigo = document.getElementById('download-modal');
+  if (antigo) antigo.remove();
+
+  if (!document.getElementById('dl-styles')) {
+    const s = document.createElement('style');
+    s.id = 'dl-styles';
+    s.textContent = `
+      #download-modal{position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center}
+      .dl-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.82);backdrop-filter:blur(6px)}
+      .dl-panel{position:relative;background:#0d0d0d;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:36px 40px;width:420px;max-width:92vw;animation:fadeInUp .25s ease;text-align:center}
+      .dl-icon{font-size:40px;margin-bottom:16px}
+      .dl-game-name{font-family:'Bebas Neue',sans-serif;font-size:26px;letter-spacing:2px;color:#fff;margin-bottom:8px}
+      .dl-sub{font-family:'Space Mono',monospace;font-size:11px;color:#757575;letter-spacing:1px;margin-bottom:24px;line-height:1.7}
+      .dl-bar-wrap{background:rgba(255,255,255,.07);border-radius:3px;height:3px;margin-bottom:24px;overflow:hidden}
+      .dl-bar-anim{height:100%;background:#fff;border-radius:3px;animation:dlSlide 1.6s ease-in-out infinite}
+      @keyframes dlSlide{0%{width:0%;margin-left:0}50%{width:60%;margin-left:20%}100%{width:0%;margin-left:100%}}
+      .dl-close-btn{background:transparent;border:1px solid rgba(255,255,255,.15);color:#fff;font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:2px;padding:10px 28px;border-radius:5px;cursor:pointer;transition:all .2s}
+      .dl-close-btn:hover{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.4)}
+    `;
+    document.head.appendChild(s);
+  }
+
+  const modal = document.createElement('div');
+  modal.id = 'download-modal';
+  modal.innerHTML = `
+    <div class="dl-backdrop" onclick="fecharDownload()"></div>
+    <div class="dl-panel">
+      <div class="dl-icon">⬇</div>
+      <div class="dl-game-name">${nome.toUpperCase()}</div>
+      <div class="dl-sub">
+        O download foi iniciado pelo seu navegador.<br>
+        Verifique a barra de downloads ou a pasta Downloads.
+      </div>
+      <div class="dl-bar-wrap"><div class="dl-bar-anim"></div></div>
+      <button class="dl-close-btn" onclick="fecharDownload()">FECHAR</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+function fecharDownload() {
+  const modal = document.getElementById('download-modal');
+  if (modal) modal.remove();
 }
 
 /* ═══════════════════════════════════════════
